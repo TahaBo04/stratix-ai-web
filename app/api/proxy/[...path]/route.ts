@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const DEFAULT_LOCAL_API_BASE_URL = "http://127.0.0.1:8000";
+const DEFAULT_PRODUCTION_API_BASE_URL = "https://stratix-ai-api.vercel.app";
 const REQUEST_TIMEOUT_MS = 20_000;
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ type RouteContext = {
   };
 };
 
-function resolveApiBaseUrl(): string | null {
+function resolveApiBaseUrl(): string {
   const configured = process.env.STRATIX_API_BASE_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL;
   if (configured) {
     return configured.replace(/\/$/, "");
@@ -20,20 +21,11 @@ function resolveApiBaseUrl(): string | null {
   if (process.env.NODE_ENV !== "production") {
     return DEFAULT_LOCAL_API_BASE_URL;
   }
-  return null;
+  return DEFAULT_PRODUCTION_API_BASE_URL;
 }
 
 async function proxyRequest(request: NextRequest, { params }: RouteContext): Promise<NextResponse> {
   const apiBaseUrl = resolveApiBaseUrl();
-
-  if (!apiBaseUrl) {
-    return NextResponse.json(
-      {
-        detail: "STRATIX API upstream is not configured for this deployment. Set STRATIX_API_BASE_URL on the web app."
-      },
-      { status: 503 }
-    );
-  }
 
   const search = request.nextUrl.search || "";
   const targetUrl = `${apiBaseUrl}/${params.path.join("/")}${search}`;
@@ -72,7 +64,7 @@ async function proxyRequest(request: NextRequest, { params }: RouteContext): Pro
   } catch {
     return NextResponse.json(
       {
-        detail: "Unable to reach the STRATIX API upstream. Check STRATIX_API_BASE_URL and the backend deployment health."
+        detail: `Unable to reach the STRATIX API upstream at ${apiBaseUrl}. Check STRATIX_API_BASE_URL and the backend deployment health.`
       },
       { status: 502 }
     );
