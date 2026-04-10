@@ -2,18 +2,15 @@ import { getAuthToken } from "@/lib/auth";
 
 function getApiBaseUrl(): string {
   if (process.env.NEXT_PUBLIC_API_BASE_URL) {
-    return process.env.NEXT_PUBLIC_API_BASE_URL;
+    return process.env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "");
   }
-  if (typeof window !== "undefined") {
-    return `${window.location.protocol}//${window.location.hostname}:8000`;
-  }
-  return "http://127.0.0.1:8000";
+  return "/api/proxy";
 }
 
 async function readError(response: Response): Promise<string> {
   try {
-    const payload = await response.json() as { detail?: string };
-    return payload.detail ?? `${response.status} ${response.statusText}`;
+    const payload = await response.json() as { detail?: string; error?: { message?: string } };
+    return payload.detail ?? payload.error?.message ?? `${response.status} ${response.statusText}`;
   } catch {
     return `${response.status} ${response.statusText}`;
   }
@@ -28,41 +25,44 @@ function buildHeaders(initHeaders?: HeadersInit): Headers {
   return headers;
 }
 
-export async function apiGet<T>(path: string): Promise<T> {
-  const response = await fetch(`${getApiBaseUrl()}${path}`, {
-    cache: "no-store",
-    headers: buildHeaders()
-  });
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}${path}`, {
+      cache: "no-store",
+      ...init,
+      headers: buildHeaders(init?.headers)
+    });
+  } catch {
+    throw new Error("Unable to reach the STRATIX API. Verify the frontend proxy and backend deployment.");
+  }
+
   if (!response.ok) {
     throw new Error(await readError(response));
   }
   return response.json() as Promise<T>;
+}
+
+export async function apiGet<T>(path: string): Promise<T> {
+  return requestJson<T>(path);
 }
 
 export async function apiPost<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+  return requestJson<T>(path, {
     method: "POST",
-    headers: buildHeaders({
+    headers: {
       "Content-Type": "application/json"
-    }),
+    },
     body: JSON.stringify(body)
   });
-  if (!response.ok) {
-    throw new Error(await readError(response));
-  }
-  return response.json() as Promise<T>;
 }
 
 export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+  return requestJson<T>(path, {
     method: "PATCH",
-    headers: buildHeaders({
+    headers: {
       "Content-Type": "application/json"
-    }),
+    },
     body: JSON.stringify(body)
   });
-  if (!response.ok) {
-    throw new Error(await readError(response));
-  }
-  return response.json() as Promise<T>;
 }
