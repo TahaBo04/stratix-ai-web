@@ -12,6 +12,7 @@ import type { UserPreferences, PriceChartType } from "@/types/preferences";
 type BacktestRun = {
   id: string;
   status: string;
+  error_message?: string | null;
   asset_symbol: string;
   timeframe: string;
   initial_capital: number;
@@ -204,7 +205,7 @@ export function LiveBacktestResult({ runId }: { runId: string }) {
   const explanation = error
     ? error
     : run?.status === "failed"
-      ? "This run failed before result serialization completed. The UI will stop showing demo metrics and wait for the next valid run."
+      ? run.error_message ?? "This run failed before result serialization completed. The UI will stop showing demo metrics and wait for the next valid run."
       : "The results page polls the FastAPI backend until the worker completes the run.";
 
   if (!mounted) {
