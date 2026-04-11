@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 
 import { BrandLogo } from "@/components/brand-logo";
 import { clearSession, getStoredUser, setStoredUser } from "@/lib/auth";
-import { apiGet } from "@/lib/api/client";
+import { ApiError, apiGet } from "@/lib/api/client";
 import type { SessionUser } from "@/types/auth";
 
 const nav = [
@@ -39,12 +39,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         }
         setUser(nextUser);
         setStoredUser(nextUser);
-      } catch {
+      } catch (caught) {
         if (!active) {
           return;
         }
-        clearSession();
-        setUser(null);
+        if (caught instanceof ApiError && caught.status === 401) {
+          clearSession();
+          setUser(null);
+        }
       } finally {
         if (active) {
           setHydrated(true);
@@ -77,8 +79,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <BrandLogo />
           <div className="mt-10 rounded-[1.6rem] border border-graphite/10 bg-white/80 p-4 shadow-panel">
             <p className="text-xs uppercase tracking-[0.24em] text-graphite/50">Workspace</p>
-            <h2 className="mt-3 text-lg font-semibold">Demo Lab</h2>
-            <p className="mt-2 text-sm text-graphite/65">Prompt, validate, backtest, and compare strategies without touching raw Python.</p>
+            <h2 className="mt-3 text-lg font-semibold">Strategy Lab</h2>
+            <p className="mt-2 text-sm text-graphite/65">Run Simple backtests, then unlock Pro refinement on weak strategies without touching raw Python.</p>
           </div>
           <nav className="mt-10 space-y-2">
             {nav.map((item) => (

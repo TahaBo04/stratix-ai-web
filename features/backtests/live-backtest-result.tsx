@@ -6,9 +6,11 @@ import { CodePreview } from "@/components/code-preview";
 import { LineChart } from "@/components/line-chart";
 import { PriceSnapshotChart } from "@/components/price-snapshot-chart";
 import { TradeTable } from "@/components/trade-table";
-import { apiGet, apiPatch } from "@/lib/api/client";
+import { apiGet, apiPatch, apiPost } from "@/lib/api/client";
 import { formatCurrency, formatPercent, formatSignedCurrency, formatUtcDateTime } from "@/lib/format";
 import type { UserPreferences, PriceChartType } from "@/types/preferences";
+import type { RefineStrategyResponse } from "@/types/refinement";
+
 type BacktestRun = {
   id: string;
   status: string;
@@ -61,6 +63,9 @@ export function LiveBacktestResult({ runId }: { runId: string }) {
   const [mounted, setMounted] = useState(false);
   const [run, setRun] = useState<BacktestRun | null>(null);
   const [result, setResult] = useState<BacktestResult | null>(null);
+  const [refinement, setRefinement] = useState<RefineStrategyResponse | null>(null);
+  const [refining, setRefining] = useState(false);
+  const [refineError, setRefineError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [chartType, setChartType] = useState<PriceChartType>("candles");
 
@@ -143,6 +148,11 @@ export function LiveBacktestResult({ runId }: { runId: string }) {
     };
   }, [mounted, runId]);
 
+  useEffect(() => {
+    setRefinement(null);
+    setRefineError(null);
+  }, [runId]);
+
   async function handleChartTypeChange(nextType: PriceChartType) {
     setChartType(nextType);
     try {
@@ -152,6 +162,26 @@ export function LiveBacktestResult({ runId }: { runId: string }) {
     } catch {
       // Keep the local selection even if persistence is temporarily unavailable.
     }
+  }
+
+  async function handleRefine() {
+    setRefining(true);
+    setRefineError(null);
+    try {
+      const nextRefinement = await apiPost<RefineStrategyResponse>(`/v1/backtests/${runId}/refine`, {
+        max_evaluations: 36,
+      });
+      setRefinement(nextRefinement);
+    } catch (caught) {
+      setRefineError(caught instanceof Error ? caught.message : "Unable to run STRATIX Pro refinement.");
+    } finally {
+      setRefining(false);
+    }
+  }
+
+  function summaryNumber(key: string): number {
+    const value = result?.summary[key];
+    return typeof value === "number" ? value : 0;
   }
 
   const cards = useMemo(() => {
@@ -207,6 +237,8 @@ export function LiveBacktestResult({ runId }: { runId: string }) {
     : run?.status === "failed"
       ? run.error_message ?? "This run failed before result serialization completed. The UI will stop showing demo metrics and wait for the next valid run."
       : "The results page polls the FastAPI backend until the worker completes the run.";
+  const shouldOfferRefinement = run?.status === "completed" && summaryNumber("win_rate") < 50;
+  const comparisonMetrics = refinement?.comparison.metrics.filter((metric) => ["total_pnl", "win_rate", "max_drawdown_pct", "sharpe_ratio"].includes(metric.key)) ?? [];
 
   if (!mounted) {
     return (
@@ -235,6 +267,16 @@ export function LiveBacktestResult({ runId }: { runId: string }) {
             <p className="text-xs uppercase tracking-[0.2em] text-graphite/45">Live Backtest</p>
             <h2 className="mt-2 text-3xl font-semibold">{run ? `${run.asset_symbol} · ${run.timeframe}` : "Loading run..."}</h2>
             <p className="mt-3 text-sm text-graphite/65">{explanation}</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <span className="rounded-full border border-graphite/10 bg-canvas px-3 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-graphite/70">
+                Simple service baseline
+              </span>
+              {refinement ? (
+                <span className="rounded-full border border-signal/20 bg-signal/10 px-3 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-signal">
+                  Pro candidate ready
+                </span>
+              ) : null}
+            </div>
           </div>
           <span className={`rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] ${statusTone}`}>
             {run?.status ?? "loading"}
@@ -248,7 +290,91 @@ export function LiveBacktestResult({ runId }: { runId: string }) {
             </article>
           ))}
         </div>
+        {run?.status === "completed" ? (
+          <div className="mt-6 rounded-[1.5rem] border border-graphite/10 bg-canvas p-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-xs uppercase tracking-[0.18em] text-graphite/45">Product split</p>
+                <h3 className="mt-2 text-xl font-semibold">Simple backtest first, Pro refinement when needed</h3>
+                <p className="mt-2 max-w-2xl text-sm text-graphite/65">
+                  STRATIX AI keeps the baseline run deterministic, then offers bounded optimization only when the current edge looks weak.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleRefine()}
+                disabled={refining || !shouldOfferRefinement}
+                className="rounded-full bg-graphite px-5 py-3 text-sm font-semibold text-canvas transition hover:bg-graphite/90 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {refining ? "Refining..." : "Refine Strategy"}
+              </button>
+            </div>
+            <div className="mt-4 rounded-2xl border border-graphite/10 bg-white px-4 py-3 text-sm text-graphite/65">
+              {shouldOfferRefinement
+                ? `Win rate is ${formatPercent(summaryNumber("win_rate"), 2)}, so STRATIX Pro refinement is available for this run.`
+                : "Refinement unlocks automatically when win rate falls below 50% on the completed baseline run."}
+            </div>
+            {refineError ? <p className="mt-4 text-sm text-ember">{refineError}</p> : null}
+          </div>
+        ) : null}
       </section>
+      {refinement ? (
+        <section className="rounded-[1.75rem] border border-graphite/10 bg-white p-6 shadow-panel">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-xs uppercase tracking-[0.2em] text-graphite/45">STRATIX Pro</p>
+              <h3 className="mt-2 text-2xl font-semibold">Before and after refinement</h3>
+              <p className="mt-3 max-w-3xl text-sm text-graphite/65">{refinement.recommendation}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => window.location.assign(`/app/backtests/${refinement.optimized_run.id}`)}
+              className="rounded-full border border-graphite/10 bg-canvas px-5 py-3 text-sm font-semibold text-graphite transition hover:border-copper"
+            >
+              Open optimized run
+            </button>
+          </div>
+          <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {comparisonMetrics.map((metric) => (
+              <article key={metric.key} className="rounded-[1.35rem] border border-graphite/10 bg-canvas p-5">
+                <p className="text-xs uppercase tracking-[0.18em] text-graphite/45">{metric.label}</p>
+                <p className="mt-3 text-lg font-semibold text-graphite/65">Before: {metric.baseline_value.toFixed(2)}</p>
+                <p className="mt-2 text-2xl font-semibold">After: {metric.candidate_value.toFixed(2)}</p>
+                <p className={`mt-2 text-sm font-medium ${metric.delta >= 0 ? "text-signal" : "text-ember"}`}>
+                  Delta: {metric.delta >= 0 ? "+" : ""}{metric.delta.toFixed(2)}
+                </p>
+              </article>
+            ))}
+          </div>
+          <div className="mt-6 grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_420px]">
+            <div className="rounded-[1.5rem] border border-graphite/10 bg-canvas p-5">
+              <p className="text-xs uppercase tracking-[0.2em] text-graphite/45">Optimization summary</p>
+              <h4 className="mt-2 text-lg font-semibold">{refinement.plan.objective}</h4>
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                {refinement.plan.variables.map((variable) => (
+                  <div key={variable.key} className="rounded-[1.1rem] border border-graphite/10 bg-white px-4 py-3">
+                    <p className="text-[11px] uppercase tracking-[0.18em] text-graphite/45">{variable.label}</p>
+                    <p className="mt-2 text-sm font-medium text-graphite/75">
+                      Current {variable.current_value} | Bounds {variable.min_value} to {variable.max_value} | Step {variable.step}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="rounded-[1.5rem] border border-graphite/10 bg-canvas p-5">
+              <p className="text-xs uppercase tracking-[0.2em] text-graphite/45">Execution facts</p>
+              <div className="mt-4 space-y-3 text-sm text-graphite/70">
+                <p><span className="font-semibold text-graphite">Algorithm:</span> {refinement.plan.algorithm}</p>
+                <p><span className="font-semibold text-graphite">Planner source:</span> {refinement.plan.source}</p>
+                <p><span className="font-semibold text-graphite">Seed:</span> {refinement.plan.seed}</p>
+                <p><span className="font-semibold text-graphite">Budget:</span> {refinement.plan.max_evaluations} evaluations</p>
+                <p><span className="font-semibold text-graphite">Optimized strategy:</span> {refinement.optimized_strategy.name}</p>
+                <p><span className="font-semibold text-graphite">Optimized run ID:</span> {refinement.optimized_run.id}</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : null}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_420px]">
         <section className="rounded-[1.75rem] border border-graphite/10 bg-white p-6 shadow-panel">
           <div className="space-y-4">
