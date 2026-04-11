@@ -14,7 +14,7 @@ type RouteContext = {
 };
 
 function resolveApiBaseUrl(): string {
-  const configured = process.env.STRATIX_API_BASE_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL;
+  const configured = process.env.STRATIX_API_BASE_URL;
   if (configured) {
     return configured.replace(/\/$/, "");
   }

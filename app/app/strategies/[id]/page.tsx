@@ -1,12 +1,5 @@
-import { CodePreview } from "@/components/code-preview";
-import { StrategySpecCard } from "@/components/strategy-spec-card";
-import { codePreview, demoSpec } from "@/lib/demo-data";
+import { LiveStrategyDetail } from "@/features/strategies/live-strategy-detail";
 
-export default function StrategyDetailPage() {
-  return (
-    <div className="space-y-6">
-      <StrategySpecCard spec={demoSpec} />
-      <CodePreview code={codePreview} />
-    </div>
-  );
+export default function StrategyDetailPage({ params }: { params: { id: string } }) {
+  return <LiveStrategyDetail strategyId={params.id} />;
 }

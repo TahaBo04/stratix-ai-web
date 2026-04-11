@@ -2,6 +2,7 @@ import type { SessionUser } from "@/types/auth";
 
 const TOKEN_KEY = "stratix_access_token";
 const USER_KEY = "stratix_session_user";
+const GUEST_KEY = "stratix_guest_session_id";
 
 export function getAuthToken(): string | null {
   if (typeof window === "undefined") {
@@ -56,4 +57,19 @@ export function clearStoredUser(): void {
 export function clearSession(): void {
   clearAuthToken();
   clearStoredUser();
+}
+
+export function getGuestSessionId(): string | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  const existing = window.localStorage.getItem(GUEST_KEY);
+  if (existing) {
+    return existing;
+  }
+  const nextValue = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `guest-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  window.localStorage.setItem(GUEST_KEY, nextValue);
+  return nextValue;
 }

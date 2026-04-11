@@ -1,6 +1,20 @@
 import type { StrategySpec } from "@/types/strategy";
 
-export function StrategySpecCard({ spec }: { spec: StrategySpec }) {
+export function StrategySpecCard({ spec }: { spec: StrategySpec | null }) {
+  if (!spec) {
+    return (
+      <div className="rounded-[1.75rem] border border-graphite/10 bg-white p-6 shadow-panel">
+        <div className="rounded-[1.5rem] border border-dashed border-graphite/15 bg-canvas p-6">
+          <p className="text-xs uppercase tracking-[0.2em] text-graphite/45">Structured StrategySpec</p>
+          <h3 className="mt-3 text-2xl font-semibold">No interpreted strategy yet</h3>
+          <p className="mt-3 max-w-2xl text-sm text-graphite/65">
+            Interpret a prompt to generate a validated JSON strategy before you save or run a backtest.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="rounded-[1.75rem] border border-graphite/10 bg-white p-6 shadow-panel">
       <div className="flex flex-wrap items-start justify-between gap-4">
